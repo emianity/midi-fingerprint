@@ -86,7 +86,19 @@ def find_links(fingerprints, min_shared=MIN_SHARED, min_containment=MIN_CONTAINM
     (8-grams in common), containment and rare_containment (those as a share of the smaller fingerprint), and
     content and rare (which rule links the pair)."""
     n, size = len(fingerprints), np.array([len(f) for f in fingerprints], dtype=np.int64)
-    found = []
+
+    def matches(key, shared, rare_shared):
+        """The pairs that a rule links, out of candidates with key a * n + b."""
+        a, b = key // max(n, 1), key % max(n, 1)
+        smaller = np.maximum(np.minimum(size[a], size[b]), 1)
+        out = dict(a=a, b=b, shared=shared, containment=shared / smaller, rare_shared=rare_shared,
+                   rare_containment=rare_shared / smaller)
+        out["content"] = (shared >= min_shared) & (out["containment"] >= min_containment)
+        out["rare"] = (rare_shared >= min_rare_shared) & (out["rare_containment"] >= min_rare_containment)
+        linked = out["content"] | out["rare"]
+        return {k: v[linked] for k, v in out.items()}
+
+    found = [matches(*(np.zeros(0, np.int64),) * 3)]      # no pairs, for when there is nothing to compare
     if size.sum():
         grams, column, files_with = np.unique(np.concatenate(fingerprints), return_inverse=True, return_counts=True)
         M = sparse.csr_matrix((np.ones(len(column), np.int32), (np.repeat(np.arange(n), size), column.ravel())),
@@ -105,16 +117,9 @@ def find_links(fingerprints, min_shared=MIN_SHARED, min_containment=MIN_CONTAINM
             ok = at < len(key)
             ok[ok] = key[at[ok]] == rkey[ok]
             rare_shared[at[ok]] = r.data[ok]
-            found.append((key, shared.astype(np.int64), rare_shared))
-    key, shared, rare_shared = (np.concatenate(x) for x in zip(*found)) if found else (np.zeros(0, np.int64),) * 3
-    a, b = key // max(n, 1), key % max(n, 1)
-    smaller = np.maximum(np.minimum(size[a], size[b]), 1)
-    out = dict(a=a, b=b, shared=shared, containment=shared / smaller, rare_shared=rare_shared,
-               rare_containment=rare_shared / smaller)
-    out["content"] = (shared >= min_shared) & (out["containment"] >= min_containment)
-    out["rare"] = (rare_shared >= min_rare_shared) & (out["rare_containment"] >= min_rare_containment)
-    linked = out["content"] | out["rare"]
-    return {k: v[linked] for k, v in out.items()}
+            # keep the linked pairs only: the candidates of all blocks together can grow with n squared
+            found.append(matches(key, shared.astype(np.int64), rare_shared))
+    return {k: np.concatenate([f[k] for f in found]) for k in found[0]}
 
 
 def group_files(links, labels, files):
@@ -152,6 +157,8 @@ def read_input(args):
     if missing:
         sys.exit(f"{args.input} has no column {', '.join(missing)}; its columns are: {', '.join(columns)}\n"
                  f"(set --file_column or --label_columns)")
+    if not rows:
+        sys.exit(f"{args.input} has no data rows")
     root = args.root or os.path.dirname(os.path.abspath(args.input))
     files = [r[args.file_column].strip() for r in rows]
     if len(set(files)) < len(files):
@@ -176,6 +183,8 @@ def load(args):
     for f, e in bad:
         print(f"warning: left out, cannot be read: {f} ({e})", file=sys.stderr)
     ok = [(i, fp) for i, (fp, e) in zip(todo, results) if not e]
+    if not ok:
+        sys.exit(f"none of the {len(files)} files could be read; nothing written")
     return [files[i] for i, _ in ok], [labels[i] for i, _ in ok], [fp for _, fp in ok]
 
 

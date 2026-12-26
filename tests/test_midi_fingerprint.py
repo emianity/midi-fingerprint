@@ -113,6 +113,13 @@ def test_rare_link_joins_what_the_content_link_misses():
     assert linked(many) == set()
 
 
+def test_links_are_found_across_blocks_of_rows():
+    # more files than one block of 2,000 rows, and every pair shares 10 common 8-grams: a candidate, but no link
+    fps = [np.r_[0:10, 1000 + 200 * i:1190 + 200 * i].astype(np.uint64) for i in range(2100)]
+    fps[2050], fps[2099] = fps[5], fps[2010]
+    assert linked(fps) == {(5, 2050), (2010, 2099)}
+
+
 def test_no_links_among_empty_or_unrelated_files():
     empty = np.zeros(0, np.uint64)
     assert linked([]) == linked([empty, empty]) == set()
@@ -182,6 +189,20 @@ def test_cli_reports_problems(dataset):
     r = run(meta, "--out", dataset / "g.csv")
     assert r.returncode == 0 and "cannot be read: 3.mid" in r.stderr and "1 of 9 listed files do not exist" in r.stderr
     assert len(read(dataset / "g.csv")) == 7
+
+
+def test_cli_fails_without_writing_when_there_is_nothing_to_group(tmp_path):
+    out, meta = tmp_path / "g.csv", tmp_path / "meta.csv"
+    out.write_text("earlier result")
+    meta.write_text("midi_filename,canonical_composer,canonical_title\n")
+    r = run(meta, "--out", out)
+    assert r.returncode != 0 and "no data rows" in r.stderr and "Traceback" not in r.stderr
+    (tmp_path / "bad.mid").write_bytes(b"not a midi file")
+    meta.write_text("midi_filename,canonical_composer,canonical_title\nbad.mid,A,B\n")
+    for source in (meta, tmp_path):
+        r = run(source, "--out", out)
+        assert r.returncode != 0 and "cannot be read: bad.mid" in r.stderr and "nothing written" in r.stderr
+    assert out.read_text() == "earlier result"
 
 
 def test_drum_tracks_are_left_out(tmp_path):
