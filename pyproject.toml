@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "midi-fingerprint"
+version = "0.1.0"
+description = "Group the MIDI files that hold the same composition, by pitch fingerprints and metadata"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Luke Yi" }]
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy", "pretty_midi"]
+keywords = ["music", "midi", "fingerprint", "composition", "grouping", "MAESTRO"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Multimedia :: Sound/Audio :: MIDI",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://github.com/emianity/midi-fingerprint"
+Repository = "https://github.com/emianity/midi-fingerprint"
+Issues = "https://github.com/emianity/midi-fingerprint/issues"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+midi-fingerprint = "midi_fingerprint:main"
+
+[tool.setuptools]
+py-modules = ["midi_fingerprint"]
